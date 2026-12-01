@@ -4,14 +4,14 @@ defmodule Shogi.Grpc.Service do
   alias Shogi.Grpc.Mapper
   def create_game(%{game_id: id, time_control_id: tc} = req) do
     case Router.ensure(id, create: true, time_control_id: tc) do
-      {:ok, _} -> case Server.create(id, tc, seed_state(Map.get(req, :seed_state))) do {:ok, created} -> response(:create, req, created); {:error, r} -> failure(r) end
+      {:ok, pid} -> case Server.create(pid, tc, seed_state(Map.get(req, :seed_state))) do {:ok, created} -> response(:create, req, created); {:error, r} -> failure(r) end
       {:error, r} -> failure(r)
     end
   end
   def join_game(req), do: command(req.meta.game_id, {:join, meta(req.meta), req.player_id, side(req.side), Map.get(req, :display_name, "Convidado")})
   def get_state(%{game_id: id}) do
     case Router.ensure(id) do
-      {:ok, _} -> case Server.state(id) do {:ok, s} -> %{success: true, state: Mapper.state(s)}; {:error, r} -> failure(r) end
+      {:ok, pid} -> case Server.state(pid) do {:ok, s} -> %{success: true, state: Mapper.state(s)}; {:error, r} -> failure(r) end
       {:error, r} -> failure(r)
     end
   end
@@ -21,22 +21,22 @@ defmodule Shogi.Grpc.Service do
   def reconnect(%{game_id: id}), do: get_state(%{game_id: id})
   def get_history(%{game_id: id, from_move_number: from, limit: limit}) do
     case Router.ensure(id) do
-      {:ok, _} -> case Server.history(id, from, limit) do {:ok, moves} -> %{game_id: id, moves: moves}; {:error, r} -> %{game_id: id, error: Mapper.error(r)} end
+      {:ok, pid} -> case Server.history(pid, from, limit) do {:ok, moves} -> %{game_id: id, moves: moves}; {:error, r} -> %{game_id: id, error: Mapper.error(r)} end
       {:error, r} -> %{game_id: id, error: Mapper.error(r)}
     end
   end
   def ping(%{game_id: ""}), do: %{available: true, current_version: 0}
   def ping(%{game_id: id}) do
-    case Registry.lookup(Shogi.GameRegistry, id) do
-      [{_, _}] ->
-        {:ok, s} = Server.state(id)
+    case Horde.Registry.lookup(Shogi.GameRegistry, id) do
+      [{pid, _}] ->
+        {:ok, s} = Server.state(pid)
         %{available: true, current_version: s.version}
       _ -> %{available: false, current_version: 0}
     end
   end
   defp command(id, msg) do
     case Router.ensure(id) do
-      {:ok, _} -> reply(Server.command(id, msg))
+      {:ok, pid} -> reply(Server.command(pid, msg))
       {:error, reason} -> failure(reason)
     end
   end

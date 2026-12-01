@@ -30,7 +30,7 @@ public final class GameEntity extends AbstractBehavior<GameEntity.Command> {
         EntityTypeKey.create(Command.class, "ShogiGame");
 
     public sealed interface Command permits Create, Join, GetState, Move, Drop, Resign, GetHistory, Reconnect, Ping {}
-    public record Create(String requestId, String gameId, String timeControlId, org.shogi.benchmark.v1.GameState seed, ActorRef<GameResponse> replyTo) implements Command {}
+    public record Create(String requestId, String gameId, String timeControlId, byte[] seedState, ActorRef<GameResponse> replyTo) implements Command {}
     public record Join(String requestId, String gameId, String playerId, Side side, String displayName, Long expectedVersion, ActorRef<GameResponse> replyTo) implements Command {}
     public record GetState(String gameId, ActorRef<GameResponse> replyTo) implements Command {}
     public record Move(String requestId, String gameId, String playerId, Position from, Position to, boolean promote, Long expectedVersion, ActorRef<GameResponse> replyTo) implements Command {}
@@ -79,14 +79,23 @@ public final class GameEntity extends AbstractBehavior<GameEntity.Command> {
             replyError(command.replyTo(), command.requestId(), "invalid_argument");
             return this;
         }
+        org.shogi.benchmark.v1.GameState seed = null;
+        if (command.seedState() != null) {
+            try {
+                seed = org.shogi.benchmark.v1.GameState.parseFrom(command.seedState());
+            } catch (com.google.protobuf.InvalidProtocolBufferException error) {
+                replyError(command.replyTo(), command.requestId(), "invalid_argument");
+                return this;
+            }
+        }
         TimeControl tc = TimeControl.fetchExact(command.timeControlId());
         if (tc == null) {
             replyError(command.replyTo(), command.requestId(), "invalid_time_control");
             return this;
         }
-        state = command.seed == null
+        state = seed == null
             ? GameState.waiting(entityId, tc)
-            : GameState.waiting(entityId, tc).withSeed(command.seed);
+            : GameState.waiting(entityId, tc).withSeed(seed);
         if (state.timeControl() == null) state = state.withVersion(state.version());
         GameResponse response = success(command.requestId(), state, null);
         commit(command.requestId(), response);

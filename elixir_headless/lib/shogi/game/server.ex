@@ -8,12 +8,13 @@ defmodule Shogi.Game.Server do
     move_count: 0, players: %{}, time_control: nil, clocks: %{}, history: [], requests: %{}
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: via(opts[:game_id]))
-  def via(id), do: {:via, Registry, {Shogi.GameRegistry, id}}
+  def via(id), do: {:via, Horde.Registry, {Shogi.GameRegistry, id}}
 
-  def create(id, time_control_id \\ "10_2", seed \\ nil), do: GenServer.call(via(id), {:create, time_control_id, seed})
-  def command(id, command), do: GenServer.call(via(id), command)
-  def state(id), do: GenServer.call(via(id), :state)
-  def history(id, from, limit), do: GenServer.call(via(id), {:history, from, limit})
+  def create(server, time_control_id \\ "10_2", seed \\ nil),
+    do: GenServer.call(server, {:create, time_control_id, seed})
+  def command(server, command), do: GenServer.call(server, command)
+  def state(server), do: GenServer.call(server, :state)
+  def history(server, from, limit), do: GenServer.call(server, {:history, from, limit})
 
   @impl true
   def init(opts) do

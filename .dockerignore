@@ -1,0 +1,10 @@
+.git
+**/bin
+**/obj
+elixir_headless/.pgdata
+elixir_headless/_build
+elixir_headless/deps
+pekko_cluster/.gradle
+pekko_cluster/build
+harness/harness
+results
