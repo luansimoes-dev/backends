@@ -15,6 +15,7 @@ dependencies {
     implementation("org.apache.pekko:pekko-actor-typed_${scalaVersion}:${pekkoVersion}")
     implementation("org.apache.pekko:pekko-cluster-typed_${scalaVersion}:${pekkoVersion}")
     implementation("org.apache.pekko:pekko-cluster-sharding-typed_${scalaVersion}:${pekkoVersion}")
+    implementation("org.apache.pekko:pekko-serialization-jackson_${scalaVersion}:${pekkoVersion}")
     implementation("org.apache.pekko:pekko-persistence-typed_${scalaVersion}:${pekkoVersion}")
     implementation("org.apache.pekko:pekko-persistence-jdbc_${scalaVersion}:1.1.1")
     implementation("org.apache.pekko:pekko-discovery_${scalaVersion}:${pekkoVersion}")

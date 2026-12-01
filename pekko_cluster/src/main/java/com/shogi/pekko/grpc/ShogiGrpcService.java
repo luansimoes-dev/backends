@@ -35,7 +35,7 @@ public final class ShogiGrpcService extends ShogiServiceGrpc.ShogiServiceImplBas
     public void createGame(CreateGameRequest request, StreamObserver<GameResponse> observer) {
         ask(entity(request.getGameId()), ref -> new GameEntity.Create(
                 request.getRequestId(), request.getGameId(), request.getTimeControlId(),
-                request.hasSeedState() ? request.getSeedState() : null, ref), observer);
+                request.hasSeedState() ? request.getSeedState().toByteArray() : null, ref), observer);
     }
 
     @Override

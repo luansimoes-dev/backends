@@ -17,14 +17,11 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class GameRepository implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(GameRepository.class);
     private final HikariDataSource dataSource;
     private final ObjectMapper mapper = new ObjectMapper();
-    private final Map<String, GameState> memoryStates = new ConcurrentHashMap<>();
-    private final Map<String, Map<String, GameResponse>> memoryRequests = new ConcurrentHashMap<>();
 
     public record Loaded(GameState state, Map<String, GameResponse> requests) {}
 
@@ -45,7 +42,7 @@ public final class GameRepository implements AutoCloseable {
             log.info("Connected to PostgreSQL");
         } catch (Exception e) {
             if (ds != null) ds.close();
-            log.warn("PostgreSQL unavailable; using in-memory persistence fallback: {}", e.getMessage());
+            throw new IllegalStateException("Failed to initialize PostgreSQL repository", e);
         }
         dataSource = ds;
     }
@@ -60,11 +57,6 @@ public final class GameRepository implements AutoCloseable {
     }
 
     public synchronized Loaded load(String gameId) {
-        if (dataSource == null) {
-            GameState state = memoryStates.get(gameId);
-            Map<String, GameResponse> requests = memoryRequests.getOrDefault(gameId, Map.of());
-            return new Loaded(state, new HashMap<>(requests));
-        }
         try (Connection connection = dataSource.getConnection()) {
             GameState state = null;
             try (PreparedStatement statement = connection.prepareStatement("SELECT state_json FROM game_states WHERE game_id = ?")) {
@@ -90,13 +82,6 @@ public final class GameRepository implements AutoCloseable {
     }
 
     public synchronized void save(GameState state, String requestId, GameResponse response) {
-        if (dataSource == null) {
-            memoryStates.put(state.gameId(), state);
-            if (requestId != null && !requestId.isBlank()) {
-                memoryRequests.computeIfAbsent(state.gameId(), ignored -> new HashMap<>()).put(requestId, response);
-            }
-            return;
-        }
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try (PreparedStatement statement = connection.prepareStatement(

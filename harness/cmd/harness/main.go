@@ -38,6 +38,7 @@ type config struct {
 func main() {
 	var file string
 	var c config
+	var healthcheck bool
 	flag.StringVar(&file, "config", "", "JSON/YAML config")
 	flag.StringVar(&c.Backend, "backend", "unknown", "backend name")
 	flag.StringVar(&c.Target, "target", "localhost:50051", "gRPC target")
@@ -53,6 +54,7 @@ func main() {
 	flag.StringVar(&c.Nodes, "nodes", "", "node labels")
 	flag.Int64Var(&c.Seed, "seed", 1, "deterministic seed")
 	flag.StringVar(&c.GoldenRoot, "golden-root", "../benchmark/benchmark/golden", "golden fixture directory")
+	flag.BoolVar(&healthcheck, "healthcheck", false, "call Ping once on every target and exit")
 	flag.Parse()
 	if file != "" {
 		load(file, &c)
@@ -67,6 +69,17 @@ func main() {
 		fatal(e)
 	}
 	defer pool.Close()
+	if healthcheck {
+		for _, target := range targets {
+			pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, _, pingErr := pool.Ping(pingCtx, "")
+			cancel()
+			if pingErr != nil {
+				fatal(fmt.Errorf("Ping failed for %s: %w", target, pingErr))
+			}
+		}
+		return
+	}
 	rec := metrics.New()
 	start := time.Now()
 	rec.Event("experiment_started", map[string]interface{}{"scenario": c.Scenario, "targets": targets, "seed": c.Seed})
@@ -77,19 +90,27 @@ func main() {
 	}
 	var injector faults.Injector = faults.Noop{}
 	if c.FaultCmd != "" {
-		injector = faults.Command{Kill: c.FaultCmd, RecoverCmd: c.RecoverCmd}
+		wait := time.Duration(0)
+		if hold := os.Getenv("FAULT_HOLD_SECONDS"); hold != "" {
+			seconds, parseErr := strconv.ParseFloat(hold, 64)
+			if parseErr != nil || seconds < 0 {
+				fatal(fmt.Errorf("invalid FAULT_HOLD_SECONDS %q", hold))
+			}
+			wait = time.Duration(seconds * float64(time.Second))
+		}
+		injector = faults.Command{Kill: c.FaultCmd, RecoverCmd: c.RecoverCmd, Wait: wait}
 	}
-	e = scenarios.Run(ctx, pool, scenarios.Config{Name: c.Scenario, Games: c.Games, Concurrency: c.Concurrency, Duration: c.Duration, Warmup: c.Warmup, Seed: c.Seed, Fault: injector, GoldenRoot: c.GoldenRoot}, rec)
-	if e != nil {
-		rec.Event("experiment_error", map[string]interface{}{"error": e.Error()})
-		fmt.Fprintln(os.Stderr, e)
+	scenarioErr := scenarios.Run(ctx, pool, scenarios.Config{Name: c.Scenario, Games: c.Games, Concurrency: c.Concurrency, Duration: c.Duration, Warmup: c.Warmup, Seed: c.Seed, Fault: injector, GoldenRoot: c.GoldenRoot}, rec)
+	if scenarioErr != nil {
+		rec.Event("experiment_error", map[string]interface{}{"error": scenarioErr.Error()})
+		fmt.Fprintln(os.Stderr, scenarioErr)
 	}
 	end := time.Now()
 	dir := filepath.Join(c.Out, c.Backend, c.Scenario, strconv.FormatInt(end.Unix(), 10))
-	if e = rec.Write(dir, rec.Summary(start, end, c.Backend, c.Scenario, fmt.Sprint(c.Seed))); e != nil {
-		fatal(e)
+	if writeErr := rec.Write(dir, rec.Summary(start, end, c.Backend, c.Scenario, fmt.Sprint(c.Seed))); writeErr != nil {
+		fatal(writeErr)
 	}
-	if e != nil {
+	if scenarioErr != nil {
 		os.Exit(1)
 	}
 }

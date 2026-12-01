@@ -1,0 +1,5 @@
+.git
+.pgdata
+_build
+deps
+results

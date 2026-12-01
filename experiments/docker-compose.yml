@@ -1,0 +1,153 @@
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_USER: ${POSTGRES_USER:-postgres}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    POSTGRES_DB: postgres
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+  networks:
+    - experiment
+
+x-elixir-node: &elixir-node
+  profiles: ["elixir"]
+  image: shogi-experiments/elixir:local
+  environment: &elixir-environment
+    DATABASE_URL: ecto://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-elixir:5432/shogi_elixir
+    GRPC_PORT: "50051"
+    ERL_FLAGS: ${ELIXIR_ERL_FLAGS:-+S 2:2}
+  depends_on:
+    postgres-elixir:
+      condition: service_healthy
+  cpus: "${NODE_CPUS:-1.5}"
+  mem_limit: "${NODE_MEM:-1536m}"
+  networks:
+    - experiment
+
+x-pekko-node: &pekko-node
+  profiles: ["pekko"]
+  image: shogi-experiments/pekko:local
+  environment: &pekko-environment
+    DATABASE_URL: jdbc:postgresql://postgres-pekko:5432/shogi_pekko
+    DB_USER: ${POSTGRES_USER:-postgres}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    GRPC_PORT: "50052"
+    CLUSTER_NODE_HOST: pekko-node-1
+    CLUSTER_NODE_PORT: "2551"
+    JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:+UseG1GC -Dconfig.resource=application-docker.conf}
+  depends_on:
+    postgres-pekko:
+      condition: service_healthy
+  cpus: "${NODE_CPUS:-1.5}"
+  mem_limit: "${NODE_MEM:-1536m}"
+  networks:
+    - experiment
+
+x-orleans-node: &orleans-node
+  profiles: ["orleans"]
+  image: shogi-experiments/orleans:local
+  environment: &orleans-environment
+    DATABASE_URL: Host=postgres-orleans;Port=5432;Database=shogi_orleans;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+    GRPC_PORT: "50052"
+    ORLEANS_SILO_PORT: "11111"
+    ORLEANS_GATEWAY_PORT: "30000"
+    ORLEANS_CLUSTER_ID: shogi-orleans-experiments
+    ORLEANS_SERVICE_ID: shogi-orleans-experiments
+    DOTNET_gcServer: "1"
+  depends_on:
+    postgres-orleans:
+      condition: service_healthy
+  cpus: "${NODE_CPUS:-1.5}"
+  mem_limit: "${NODE_MEM:-1536m}"
+  networks:
+    - experiment
+
+services:
+  postgres-elixir:
+    <<: *postgres
+    profiles: ["elixir"]
+    volumes: [postgres-elixir-data:/var/lib/postgresql/data]
+
+  postgres-pekko:
+    <<: *postgres
+    profiles: ["pekko"]
+    volumes:
+      - postgres-pekko-data:/var/lib/postgresql/data
+
+  postgres-orleans:
+    <<: *postgres
+    profiles: ["orleans"]
+    volumes:
+      - postgres-orleans-data:/var/lib/postgresql/data
+
+  elixir-node-1:
+    <<: *elixir-node
+    build:
+      context: ../elixir_headless
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${ELIXIR_NODE_1_PORT:-50051}:50051"
+
+  elixir-node-2:
+    <<: *elixir-node
+    ports:
+      - "127.0.0.1:${ELIXIR_NODE_2_PORT:-50061}:50051"
+
+  elixir-node-3:
+    <<: *elixir-node
+    ports:
+      - "127.0.0.1:${ELIXIR_NODE_3_PORT:-50062}:50051"
+
+  pekko-node-1:
+    <<: *pekko-node
+    build:
+      context: ../pekko_cluster
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${PEKKO_NODE_1_PORT:-50052}:50052"
+
+  pekko-node-2:
+    <<: *pekko-node
+    environment:
+      <<: *pekko-environment
+      CLUSTER_NODE_HOST: pekko-node-2
+    ports:
+      - "127.0.0.1:${PEKKO_NODE_2_PORT:-50063}:50052"
+
+  pekko-node-3:
+    <<: *pekko-node
+    environment:
+      <<: *pekko-environment
+      CLUSTER_NODE_HOST: pekko-node-3
+    ports:
+      - "127.0.0.1:${PEKKO_NODE_3_PORT:-50064}:50052"
+
+  orleans-node-1:
+    <<: *orleans-node
+    build:
+      context: ..
+      dockerfile: orleans_cluster/Dockerfile
+    ports:
+      - "127.0.0.1:${ORLEANS_NODE_1_PORT:-50055}:50052"
+
+  orleans-node-2:
+    <<: *orleans-node
+    ports:
+      - "127.0.0.1:${ORLEANS_NODE_2_PORT:-50065}:50052"
+
+  orleans-node-3:
+    <<: *orleans-node
+    ports:
+      - "127.0.0.1:${ORLEANS_NODE_3_PORT:-50066}:50052"
+
+networks:
+  experiment:
+    name: ${COMPOSE_PROJECT_NAME:-shogi-experiments}_internal
+
+volumes:
+  postgres-elixir-data:
+  postgres-pekko-data:
+  postgres-orleans-data:

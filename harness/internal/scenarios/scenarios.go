@@ -146,12 +146,40 @@ func FaultScenario(ctx context.Context, c *client.Pool, r *metrics.Recorder, cfg
 		}
 		r.Event("fault_injected", map[string]interface{}{"phase": "during_fault"})
 	}
+	probeCtx, stopProbes := context.WithCancel(ctx)
+	var probeWG sync.WaitGroup
+	if cfg.Fault != nil && len(games) > 0 {
+		probeWG.Add(1)
+		go func() {
+			defer probeWG.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-probeCtx.Done():
+					return
+				default:
+				}
+				game := games[i%len(games)]
+				started := time.Now()
+				response, node, err := c.GetState(probeCtx, &pb.GetStateRequest{GameId: game.ID})
+				record(r, "GetState", game.ID, "", node, started, err, game.Version, version(response), "fault")
+				select {
+				case <-probeCtx.Done():
+					return
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		}()
+	}
 	if cfg.Fault != nil {
 		if e := cfg.Fault.Recover(ctx); e != nil {
+			stopProbes()
+			probeWG.Wait()
 			return e
 		}
 		r.Event("fault_healed", nil)
 	}
+	stopProbes()
+	probeWG.Wait()
 	recovered := make([]float64, 0, len(games))
 	conflicts := 0
 	for _, g := range games {
