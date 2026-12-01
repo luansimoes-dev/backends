@@ -1,0 +1,50 @@
+{
+  "id": "G12_move_after_finish",
+  "title": "Comando após encerramento",
+  "description": "Após desistência, qualquer movimento deve ser rejeitado e o estado permanece terminal.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "sente-1",
+      "side": "sente"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "gote-1",
+      "side": "gote"
+    },
+    {
+      "command": "Resign",
+      "player_id": "sente-1",
+      "expected_version": 2
+    }
+  ],
+  "command": {
+    "command": "Move",
+    "player_id": "gote-1",
+    "from": {
+      "row": 2,
+      "col": 4
+    },
+    "to": {
+      "row": 3,
+      "col": 4
+    },
+    "promote": false,
+    "expected_version": 3
+  },
+  "expected": {
+    "success": false,
+    "error": {
+      "code": "GAME_FINISHED"
+    },
+    "state_unchanged": true,
+    "version_unchanged": true
+  }
+}

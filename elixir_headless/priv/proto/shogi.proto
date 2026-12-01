@@ -1,0 +1,242 @@
+syntax = "proto3";
+
+package shogi.v1;
+
+option csharp_namespace = "Shogi.Benchmark.V1";
+option java_multiple_files = true;
+option java_package = "org.shogi.benchmark.v1";
+option go_package = "shogi-harness/gen/shogipb;shogipb";
+
+// The wire contract is implementation-neutral. Runtime-specific actor/grain IDs
+// and cluster topology are deliberately excluded from all public messages.
+service ShogiService {
+  rpc CreateGame(CreateGameRequest) returns (GameResponse);
+  rpc JoinGame(JoinGameRequest) returns (GameResponse);
+  rpc GetState(GetStateRequest) returns (GameResponse);
+  rpc Move(MoveRequest) returns (GameResponse);
+  rpc Drop(DropRequest) returns (GameResponse);
+  rpc Resign(ResignRequest) returns (GameResponse);
+  rpc GetHistory(GetHistoryRequest) returns (HistoryResponse);
+  rpc Reconnect(ReconnectRequest) returns (GameResponse);
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message RequestMeta {
+  string request_id = 1;
+  string game_id = 2;
+  // Required on state-changing commands after CreateGame. Version 0 is the
+  // initial waiting state. Every committed state transition increments it.
+  optional uint64 expected_version = 3;
+}
+
+message CreateGameRequest {
+  string request_id = 1;
+  string game_id = 2;
+  string time_control_id = 3; // 3_0, 5_0, 10_2, 15_10; default 10_2
+  GameState seed_state = 4; // optional deterministic fixture state for conformance tests
+}
+
+message JoinGameRequest {
+  RequestMeta meta = 1;
+  string player_id = 2;
+  Side side = 3;
+  string display_name = 4;
+}
+
+message GetStateRequest { string game_id = 1; }
+
+message MoveRequest {
+  RequestMeta meta = 1;
+  string player_id = 2;
+  Position from = 3;
+  Position to = 4;
+  bool promote = 5;
+}
+
+message DropRequest {
+  RequestMeta meta = 1;
+  string player_id = 2;
+  PieceType piece_type = 3;
+  Position to = 4;
+}
+
+message ResignRequest {
+  RequestMeta meta = 1;
+  string player_id = 2;
+}
+
+message GetHistoryRequest {
+  string game_id = 1;
+  uint32 from_move_number = 2;
+  uint32 limit = 3;
+}
+
+message ReconnectRequest {
+  string game_id = 1;
+  string player_id = 2;
+  // Client's last observed version; server returns the current canonical state.
+  uint64 last_seen_version = 3;
+}
+
+message PingRequest { string game_id = 1; }
+message PingResponse {
+  bool available = 1;
+  uint64 current_version = 2;
+}
+
+message GameResponse {
+  string request_id = 1;
+  bool success = 2;
+  GameState state = 3;
+  GameEvent event = 4;
+  ApiError error = 5;
+}
+
+message HistoryResponse {
+  string game_id = 1;
+  repeated MoveRecord moves = 2;
+  ApiError error = 3;
+}
+
+message ApiError {
+  ApiErrorCode code = 1;
+  string message = 2; // diagnostic text; clients must branch on code, not message
+  bool retryable = 3;
+}
+
+enum ApiErrorCode {
+  API_ERROR_CODE_UNSPECIFIED = 0;
+  GAME_NOT_FOUND = 1;
+  GAME_NOT_STARTED = 2;
+  GAME_FINISHED_ERROR = 3;
+  SIDE_TAKEN = 4;
+  ALREADY_JOINED = 5;
+  NOT_A_PLAYER = 6;
+  NOT_YOUR_TURN = 7;
+  NOT_YOUR_PIECE = 8;
+  INVALID_MOVE = 9;
+  INVALID_DROP = 10;
+  VERSION_CONFLICT = 11;
+  DUPLICATE_REQUEST = 12;
+  INVALID_TIME_CONTROL = 13;
+  INVALID_ARGUMENT = 14;
+  GAME_ALREADY_FINISHED = 15;
+  CANNOT_RESIGN = 16;
+  INTERNAL_ERROR = 17;
+  UNAVAILABLE = 18;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  SENTE = 1;
+  GOTE = 2;
+}
+
+enum GamePhase {
+  GAME_PHASE_UNSPECIFIED = 0;
+  WAITING = 1;
+  PLAYING = 2;
+  FINISHED = 3;
+}
+
+enum ResultReason {
+  RESULT_REASON_UNSPECIFIED = 0;
+  CHECKMATE = 1;
+  RESIGNATION = 2;
+  TIMEOUT = 3;
+}
+
+enum PieceType {
+  PIECE_TYPE_UNSPECIFIED = 0;
+  KING = 1;
+  ROOK = 2;
+  BISHOP = 3;
+  GOLD = 4;
+  SILVER = 5;
+  KNIGHT = 6;
+  LANCE = 7;
+  PAWN = 8;
+  PROMOTED_ROOK = 9;
+  PROMOTED_BISHOP = 10;
+  PROMOTED_SILVER = 11;
+  PROMOTED_KNIGHT = 12;
+  PROMOTED_LANCE = 13;
+  PROMOTED_PAWN = 14;
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  PLAYER_JOINED = 1;
+  GAME_STARTED = 2;
+  MOVE_APPLIED = 3;
+  DROP_APPLIED = 4;
+  GAME_FINISHED = 5;
+}
+
+message Position { uint32 row = 1; uint32 col = 2; }
+message Piece { PieceType type = 1; Side owner = 2; }
+message Square { Position position = 1; Piece piece = 2; }
+message Hand { Side owner = 1; repeated PieceType pieces = 2; }
+message Board { repeated Square squares = 1; repeated Hand hands = 2; }
+message PlayerSlot { Side side = 1; string player_id = 2; string display_name = 3; bool is_bot = 4; }
+message Clock { Side side = 1; uint32 remaining_seconds = 2; }
+message TimeControl {
+  string id = 1;
+  uint32 initial_seconds = 2;
+  uint32 increment_seconds = 3;
+}
+
+message GameState {
+  string game_id = 1;
+  uint64 version = 2;
+  GamePhase phase = 3;
+  Side turn = 4;
+  Side winner = 5;
+  ResultReason result_reason = 6;
+  Side resigned_by = 7;
+  Side timed_out_side = 8;
+  uint32 move_count = 9;
+  Board board = 10;
+  repeated PlayerSlot players = 11;
+  TimeControl time_control = 12;
+  repeated Clock clocks = 13;
+}
+
+message GameEvent {
+  EventType type = 1;
+  uint64 version = 2;
+  uint32 move_number = 3;
+  Side side = 4;
+  oneof action {
+    MoveApplied move = 5;
+    DropApplied drop = 6;
+    GameFinished finished = 7;
+  }
+}
+message MoveApplied {
+  Position from = 1;
+  Position to = 2;
+  PieceType piece_type = 3;
+  PieceType captured_piece_type = 4;
+  bool promoted = 5;
+}
+message DropApplied { PieceType piece_type = 1; Position to = 2; }
+message GameFinished {
+  Side winner = 1;
+  ResultReason reason = 2;
+  Side resigned_by = 3;
+  Side timed_out_side = 4;
+}
+message MoveRecord {
+  uint32 move_number = 1;
+  string player_id = 2;
+  Side side = 3;
+  EventType kind = 4;
+  Position from = 5;
+  Position to = 6;
+  PieceType piece_type = 7;
+  PieceType captured_piece_type = 8;
+  bool promoted = 9;
+  string notation = 10;
+  string request_id = 11;
+}

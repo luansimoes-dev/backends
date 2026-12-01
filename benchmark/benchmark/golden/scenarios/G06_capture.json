@@ -1,0 +1,169 @@
+{
+  "id": "G06_capture",
+  "title": "Captura de peça",
+  "description": "Torre de Sente captura peão de Gote; peão despromovido entra na mão de Sente.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2",
+      "seed_state": {
+        "game_id": "{game_id}",
+        "version": 0,
+        "phase": "playing",
+        "turn": "sente",
+        "winner": null,
+        "result_reason": null,
+        "resigned_by": null,
+        "timed_out_side": null,
+        "move_count": 0,
+        "board": {
+          "squares": [
+            {
+              "row": 0,
+              "col": 0,
+              "type": "king",
+              "owner": "gote"
+            },
+            {
+              "row": 4,
+              "col": 2,
+              "type": "pawn",
+              "owner": "gote"
+            },
+            {
+              "row": 4,
+              "col": 4,
+              "type": "rook",
+              "owner": "sente"
+            },
+            {
+              "row": 8,
+              "col": 8,
+              "type": "king",
+              "owner": "sente"
+            }
+          ],
+          "hands": {
+            "sente": [],
+            "gote": []
+          }
+        },
+        "players": [
+          {
+            "side": "sente",
+            "player_id": "sente-1"
+          },
+          {
+            "side": "gote",
+            "player_id": "gote-1"
+          }
+        ],
+        "time_control": {
+          "id": "10_2",
+          "initial_seconds": 600,
+          "increment_seconds": 2
+        },
+        "clocks": [
+          {
+            "side": "sente",
+            "remaining_seconds": 600
+          },
+          {
+            "side": "gote",
+            "remaining_seconds": 600
+          }
+        ]
+      }
+    }
+  ],
+  "command": {
+    "command": "Move",
+    "player_id": "sente-1",
+    "from": {
+      "row": 4,
+      "col": 4
+    },
+    "to": {
+      "row": 4,
+      "col": 2
+    },
+    "promote": false,
+    "expected_version": 0
+  },
+  "expected": {
+    "success": true,
+    "state": {
+      "game_id": "{game_id}",
+      "version": 1,
+      "phase": "playing",
+      "turn": "gote",
+      "winner": null,
+      "result_reason": null,
+      "resigned_by": null,
+      "timed_out_side": null,
+      "move_count": 1,
+      "board": {
+        "squares": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "king",
+            "owner": "gote"
+          },
+          {
+            "row": 4,
+            "col": 2,
+            "type": "rook",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "type": "king",
+            "owner": "sente"
+          }
+        ],
+        "hands": {
+          "sente": [
+            "pawn"
+          ],
+          "gote": []
+        }
+      },
+      "players": [
+        {
+          "side": "sente",
+          "player_id": "sente-1"
+        },
+        {
+          "side": "gote",
+          "player_id": "gote-1"
+        }
+      ],
+      "time_control": {
+        "id": "10_2",
+        "initial_seconds": 600,
+        "increment_seconds": 2
+      },
+      "clocks": [
+        {
+          "side": "sente",
+          "remaining_seconds": 600
+        },
+        {
+          "side": "gote",
+          "remaining_seconds": 600
+        }
+      ]
+    },
+    "event": {
+      "type": "MOVE_APPLIED",
+      "captured_piece_type": "PAWN"
+    }
+  },
+  "notes": [
+    "seed_state is a test-fixture injection facility, not a production RPC."
+  ]
+}

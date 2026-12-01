@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shogi-benchmark.local/schemas/game-state.schema.json",
+  "title": "Canonical Shogi game state",
+  "type": "object",
+  "required": [
+    "game_id",
+    "version",
+    "phase",
+    "turn",
+    "move_count",
+    "board",
+    "players",
+    "time_control",
+    "clocks"
+  ],
+  "properties": {
+    "game_id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "phase": {
+      "enum": [
+        "waiting",
+        "playing",
+        "finished"
+      ]
+    },
+    "turn": {
+      "enum": [
+        "sente",
+        "gote"
+      ]
+    },
+    "winner": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "sente",
+        "gote",
+        null
+      ]
+    },
+    "result_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "checkmate",
+        "resignation",
+        "timeout",
+        null
+      ]
+    },
+    "move_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "board": {
+      "type": "object",
+      "required": [
+        "squares",
+        "hands"
+      ],
+      "properties": {
+        "squares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "row",
+              "col",
+              "type",
+              "owner"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "col": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "type": {
+                "enum": [
+                  "king",
+                  "rook",
+                  "bishop",
+                  "gold",
+                  "silver",
+                  "knight",
+                  "lance",
+                  "pawn",
+                  "promoted_rook",
+                  "promoted_bishop",
+                  "promoted_silver",
+                  "promoted_knight",
+                  "promoted_lance",
+                  "promoted_pawn"
+                ]
+              },
+              "owner": {
+                "enum": [
+                  "sente",
+                  "gote"
+                ]
+              }
+            }
+          }
+        },
+        "hands": {
+          "type": "object",
+          "required": [
+            "sente",
+            "gote"
+          ],
+          "properties": {
+            "sente": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "gote": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "array"
+    },
+    "time_control": {
+      "type": "object"
+    },
+    "clocks": {
+      "type": "array"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,37 @@
+<main class="app-shell">
+  <aside class="app-sidebar" aria-label="Main navigation">
+    <.link navigate={~p"/"} class="sidebar-brand">SHOGI</.link>
+
+    <nav class="sidebar-nav">
+      <.link navigate={~p"/play"}><span>⚔</span> Play</.link>
+      <.link navigate={~p"/"}><span>🤖</span> Bots</.link>
+      <a href="#learn"><span>📖</span> Learn</a>
+      <.link navigate={~p"/profile"}><span>👤</span> Profile</.link>
+      <.link navigate={~p"/users/settings"}><span>⚙</span> Settings</.link>
+    </nav>
+  </aside>
+
+  <div class="app-frame">
+    <header class="app-header">
+      <div class="app-header-inner">
+        <nav class="user-menu" aria-label="User menu">
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Alternar tema">🌙</button>
+          <%= if assigns[:current_user] do %>
+            <span class="user-avatar"><%= String.first(@current_user.username || "?") %></span>
+            <span class="user-name"><%= @current_user.username %></span>
+            <.link navigate={~p"/profile"}>Profile</.link>
+            <.link navigate={~p"/users/settings"}>Settings</.link>
+            <.link href={~p"/users/log_out"} method="delete">Log out</.link>
+          <% else %>
+            <.link navigate={~p"/users/register"}>Register</.link>
+            <.link navigate={~p"/users/log_in"}>Log in</.link>
+          <% end %>
+        </nav>
+      </div>
+    </header>
+
+    <section class="page">
+      <%= @inner_content %>
+    </section>
+  </div>
+</main>

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shogi-benchmark.local/schemas/request-envelope.schema.json",
+  "title": "Shogi benchmark request envelope",
+  "type": "object",
+  "required": [
+    "request_id",
+    "game_id",
+    "command"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "game_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command": {
+      "enum": [
+        "CreateGame",
+        "JoinGame",
+        "GetState",
+        "Move",
+        "Drop",
+        "Resign",
+        "GetHistory",
+        "Reconnect",
+        "Ping"
+      ]
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

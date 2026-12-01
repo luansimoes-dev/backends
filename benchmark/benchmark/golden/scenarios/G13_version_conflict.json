@@ -1,0 +1,48 @@
+{
+  "id": "G13_version_conflict",
+  "title": "Versão esperada divergente",
+  "description": "Comando com expected_version anterior à versão atual é rejeitado antes de validar regra de jogo.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "sente-1",
+      "side": "sente"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "gote-1",
+      "side": "gote"
+    }
+  ],
+  "command": {
+    "command": "Move",
+    "player_id": "sente-1",
+    "from": {
+      "row": 6,
+      "col": 4
+    },
+    "to": {
+      "row": 5,
+      "col": 4
+    },
+    "promote": false,
+    "expected_version": 1
+  },
+  "expected": {
+    "success": false,
+    "error": {
+      "code": "VERSION_CONFLICT"
+    },
+    "state_unchanged": true,
+    "version_unchanged": true
+  },
+  "notes": [
+    "Version conflict semantics are introduced by this benchmark contract; the current Phoenix/GenServer implementation does not yet expose a version field."
+  ]
+}

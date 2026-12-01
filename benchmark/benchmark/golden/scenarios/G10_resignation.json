@@ -1,0 +1,325 @@
+{
+  "id": "G10_resignation",
+  "title": "Desistência",
+  "description": "Sente desiste; Gote vence por resignation.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "sente-1",
+      "side": "sente"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "gote-1",
+      "side": "gote"
+    }
+  ],
+  "command": {
+    "command": "Resign",
+    "player_id": "sente-1",
+    "expected_version": 2
+  },
+  "expected": {
+    "success": true,
+    "state": {
+      "game_id": "{game_id}",
+      "version": 3,
+      "phase": "finished",
+      "turn": "sente",
+      "winner": "gote",
+      "result_reason": "resignation",
+      "resigned_by": "sente",
+      "timed_out_side": null,
+      "move_count": 1,
+      "board": {
+        "squares": [
+          {
+            "row": 0,
+            "col": 0,
+            "type": "lance",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "type": "knight",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "type": "silver",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 3,
+            "type": "gold",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 4,
+            "type": "king",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 5,
+            "type": "gold",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 6,
+            "type": "silver",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 7,
+            "type": "knight",
+            "owner": "gote"
+          },
+          {
+            "row": 0,
+            "col": 8,
+            "type": "lance",
+            "owner": "gote"
+          },
+          {
+            "row": 1,
+            "col": 1,
+            "type": "rook",
+            "owner": "gote"
+          },
+          {
+            "row": 1,
+            "col": 7,
+            "type": "bishop",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 0,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 1,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 2,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 3,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 4,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 5,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 6,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 7,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 2,
+            "col": 8,
+            "type": "pawn",
+            "owner": "gote"
+          },
+          {
+            "row": 6,
+            "col": 0,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 1,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 2,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 3,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 4,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "type": "pawn",
+            "owner": "sente"
+          },
+          {
+            "row": 7,
+            "col": 1,
+            "type": "bishop",
+            "owner": "sente"
+          },
+          {
+            "row": 7,
+            "col": 7,
+            "type": "rook",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 0,
+            "type": "lance",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 1,
+            "type": "knight",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 2,
+            "type": "silver",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 3,
+            "type": "gold",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 4,
+            "type": "king",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "type": "gold",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "type": "silver",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "type": "knight",
+            "owner": "sente"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "type": "lance",
+            "owner": "sente"
+          }
+        ],
+        "hands": {
+          "sente": [],
+          "gote": []
+        }
+      },
+      "players": [
+        {
+          "side": "sente",
+          "player_id": "sente-1",
+          "display_name": "Convidado",
+          "is_bot": false
+        },
+        {
+          "side": "gote",
+          "player_id": "gote-1",
+          "display_name": "Convidado",
+          "is_bot": false
+        }
+      ],
+      "time_control": {
+        "id": "10_2",
+        "initial_seconds": 600,
+        "increment_seconds": 2
+      },
+      "clocks": [
+        {
+          "side": "sente",
+          "remaining_seconds": 600
+        },
+        {
+          "side": "gote",
+          "remaining_seconds": 600
+        }
+      ]
+    },
+    "event": {
+      "type": "GAME_FINISHED",
+      "winner": "GOTE",
+      "reason": "RESIGNATION",
+      "resigned_by": "SENTE"
+    }
+  }
+}

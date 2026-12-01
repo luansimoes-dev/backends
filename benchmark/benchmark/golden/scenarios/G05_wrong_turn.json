@@ -1,0 +1,45 @@
+{
+  "id": "G05_wrong_turn",
+  "title": "Movimento fora do turno",
+  "description": "Gote tenta mover quando Sente é o jogador da vez.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "sente-1",
+      "side": "sente"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "gote-1",
+      "side": "gote"
+    }
+  ],
+  "command": {
+    "command": "Move",
+    "player_id": "gote-1",
+    "from": {
+      "row": 2,
+      "col": 4
+    },
+    "to": {
+      "row": 3,
+      "col": 4
+    },
+    "promote": false,
+    "expected_version": 2
+  },
+  "expected": {
+    "success": false,
+    "error": {
+      "code": "NOT_YOUR_TURN"
+    },
+    "state_unchanged": true,
+    "version_unchanged": true
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "id": "G14_duplicate_request",
+  "title": "Reenvio do mesmo request_id",
+  "description": "Duas submissões idênticas com o mesmo request_id produzem uma única transição e devolvem o resultado original na repetição.",
+  "deterministic": true,
+  "setup": [
+    {
+      "command": "CreateGame",
+      "game_id": "{game_id}",
+      "time_control_id": "10_2"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "sente-1",
+      "side": "sente"
+    },
+    {
+      "command": "JoinGame",
+      "player_id": "gote-1",
+      "side": "gote"
+    }
+  ],
+  "command": [
+    {
+      "command": "Move",
+      "request_id": "move-duplicate-001",
+      "player_id": "sente-1",
+      "from": {
+        "row": 6,
+        "col": 4
+      },
+      "to": {
+        "row": 5,
+        "col": 4
+      },
+      "promote": false,
+      "expected_version": 2
+    },
+    {
+      "command": "Move",
+      "request_id": "move-duplicate-001",
+      "player_id": "sente-1",
+      "from": {
+        "row": 6,
+        "col": 4
+      },
+      "to": {
+        "row": 5,
+        "col": 4
+      },
+      "promote": false,
+      "expected_version": 2
+    }
+  ],
+  "expected": {
+    "first_response": {
+      "success": true,
+      "version": 3
+    },
+    "second_response": {
+      "success": true,
+      "version": 3,
+      "same_result_as_first": true
+    },
+    "final_move_count": 1
+  },
+  "notes": [
+    "Idempotency and durable deduplication are benchmark requirements to implement; they are not present in the uploaded project yet."
+  ]
+}

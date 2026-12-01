@@ -1,0 +1,501 @@
+defmodule ShogiWeb.GameLive.Show do
+  use ShogiWeb, :live_view
+
+  alias Shogi.Game.{Board, Rules, Server}
+  alias Shogi.Games
+
+  import ShogiWeb.Components.GameBoard
+
+  @impl true
+  def mount(%{"game_id" => game_id}, session, socket) do
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(Shogi.PubSub, "game:#{game_id}")
+      :timer.send_interval(1_000, self(), :clock_tick)
+    end
+
+    start_game(game_id)
+
+    game = Server.state(game_id)
+    player_id = session_player_id(session)
+    side = side_for_player(game, player_id)
+    associate_current_user(game_id, player_id, side, socket.assigns[:current_user])
+    game = Server.state(game_id)
+
+    {:ok,
+     socket
+     |> assign(:game_id, game_id)
+     |> assign(:player_id, player_id)
+     |> assign(:side, side)
+     |> assign(:selected, nil)
+     |> assign(:selected_drop, nil)
+     |> assign(:pending_promotion, nil)
+     |> assign(:confirm_resign, false)
+     |> assign(:move_error, nil)
+     |> assign_game(game)}
+  end
+
+  @impl true
+  def handle_event("join", %{"side" => side}, socket) do
+    with {:ok, side} <- parse_side(side),
+         player_id when is_binary(player_id) <- socket.assigns.player_id do
+      case Server.join(socket.assigns.game_id, player_id, side, current_user_id(socket),
+             display_name: current_display_name(socket)
+           ) do
+        {:ok, _phase} ->
+          {:noreply,
+           socket
+           |> assign(:player_id, player_id)
+           |> assign(:side, side)
+           |> clear_interaction()
+           |> assign_game(Server.state(socket.assigns.game_id))}
+
+        {:error, reason} ->
+          {:noreply, assign(socket, :move_error, error_text(reason))}
+      end
+    else
+      nil -> {:noreply, assign(socket, :move_error, "Sessao sem jogador anonimo.")}
+      :error -> {:noreply, assign(socket, :move_error, "Lado invalido.")}
+    end
+  end
+
+  @impl true
+  def handle_event("select_drop", %{"type" => type, "side" => side}, socket) do
+    with :ok <- ensure_no_pending_promotion(socket),
+         :ok <- ensure_game_active(socket),
+         {:ok, type} <- parse_piece_type(type),
+         {:ok, side} <- parse_side(side),
+         :ok <- validate_drop_selection(socket, type, side) do
+      selected_drop =
+        if same_drop?(socket.assigns.selected_drop, type, side),
+          do: nil,
+          else: %{type: type, owner: side}
+
+      {:noreply,
+       socket
+       |> assign(:selected, nil)
+       |> assign(:selected_drop, selected_drop)
+       |> assign(:move_error, nil)}
+    else
+      {:error, reason} -> {:noreply, assign(socket, :move_error, error_text(reason))}
+      :error -> {:noreply, assign(socket, :move_error, "Peca invalida para drop.")}
+    end
+  end
+
+  @impl true
+  def handle_event("square", %{"col" => col, "row" => row}, socket) do
+    pos = {String.to_integer(row), String.to_integer(col)}
+
+    cond do
+      finished?(socket.assigns.game) ->
+        {:noreply, assign(socket, :move_error, "A partida ja terminou.")}
+
+      socket.assigns.pending_promotion != nil ->
+        {:noreply, assign(socket, :move_error, "Escolha se deseja promover antes de continuar.")}
+
+      socket.assigns.selected_drop != nil ->
+        handle_drop_target(socket, pos, Board.get(socket.assigns.game.board, pos))
+
+      true ->
+        clicked_piece = Board.get(socket.assigns.game.board, pos)
+
+        case socket.assigns.selected do
+          nil ->
+            select_square(socket, pos, clicked_piece)
+
+          from ->
+            if own_piece?(clicked_piece, socket.assigns.side) do
+              select_square(socket, pos, clicked_piece)
+            else
+              {:noreply, move_piece(socket, from, pos)}
+            end
+        end
+    end
+  end
+
+  @impl true
+  def handle_event("confirm_promotion", %{"promote" => promote}, socket) do
+    promote? = promote == "true"
+
+    if finished?(socket.assigns.game) do
+      {:noreply, assign(socket, :move_error, "A partida ja terminou.")}
+    else
+      case socket.assigns.pending_promotion do
+        %{from: from, to: to} ->
+          {:noreply, execute_move(socket, from, to, promote?)}
+
+        nil ->
+          {:noreply, assign(socket, :move_error, "Nao ha promocao pendente.")}
+      end
+    end
+  end
+
+  def handle_event("cancel_selection", _params, socket) do
+    if socket.assigns.pending_promotion do
+      {:noreply, assign(socket, :move_error, "Escolha se deseja promover antes de continuar.")}
+    else
+      {:noreply,
+       socket
+       |> assign(:selected, nil)
+       |> assign(:selected_drop, nil)
+       |> assign(:move_error, nil)}
+    end
+  end
+
+  @impl true
+  def handle_event("request_resign", _params, socket) do
+    if can_resign?(socket.assigns.game, socket.assigns.side) do
+      {:noreply, assign(socket, :confirm_resign, true)}
+    else
+      {:noreply, assign(socket, :move_error, "Nao e possivel desistir agora.")}
+    end
+  end
+
+  def handle_event("cancel_resign", _params, socket) do
+    {:noreply, assign(socket, :confirm_resign, false)}
+  end
+
+  def handle_event("confirm_resign", _params, socket) do
+    case Server.resign(socket.assigns.game_id, socket.assigns.player_id) do
+      {:ok, game} ->
+        {:noreply,
+         socket
+         |> clear_interaction()
+         |> assign(:game, game)}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_resign, false)
+         |> assign(:move_error, error_text(reason))}
+    end
+  end
+
+  @impl true
+  def handle_info(:clock_tick, socket) do
+    if socket.assigns.game.phase == :playing do
+      {:noreply, assign_game(socket, Server.state(socket.assigns.game_id))}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:game_updated, game}, socket) do
+    {:noreply, assign_game(socket, game)}
+  end
+
+  def handle_info({:game_started, game}, socket) do
+    {:noreply, assign_game(socket, game)}
+  end
+
+  def handle_info({:game_over, _info}, socket) do
+    {:noreply, assign_game(socket, Server.state(socket.assigns.game_id))}
+  end
+
+  defp associate_current_user(_game_id, _player_id, nil, _current_user), do: :ok
+  defp associate_current_user(_game_id, nil, _side, _current_user), do: :ok
+  defp associate_current_user(_game_id, _player_id, _side, nil), do: :ok
+
+  defp associate_current_user(game_id, player_id, side, current_user) do
+    Games.add_or_update_player(game_id, player_id, side, current_user.id,
+      display_name: current_user.username
+    )
+
+    Server.update_display_name(game_id, side, current_user.username)
+    :ok
+  end
+
+  defp current_user_id(%{assigns: %{current_user: %{id: id}}}), do: id
+  defp current_user_id(_socket), do: nil
+
+  defp current_display_name(%{assigns: %{current_user: %{username: username}}})
+       when is_binary(username) and username != "",
+       do: username
+
+  defp current_display_name(_socket), do: "Convidado"
+
+  defp start_game(game_id) do
+    case DynamicSupervisor.start_child(Shogi.Game.Supervisor, {Server, game_id: game_id}) do
+      {:ok, _pid} -> :ok
+      {:error, {:already_started, _pid}} -> :ok
+    end
+  end
+
+  defp handle_drop_target(socket, pos, nil) do
+    %{type: type} = socket.assigns.selected_drop
+    {:noreply, drop_piece(socket, type, pos)}
+  end
+
+  defp handle_drop_target(socket, pos, %{owner: owner} = piece) do
+    if owner == socket.assigns.side do
+      socket
+      |> assign(:selected_drop, nil)
+      |> then(&select_square(&1, pos, piece))
+    else
+      {:noreply, assign(socket, :move_error, "Escolha uma casa vazia para colocar a peça.")}
+    end
+  end
+
+  defp select_square(socket, pos, piece) do
+    cond do
+      socket.assigns.player_id == nil ->
+        {:noreply,
+         socket
+         |> assign(:selected, nil)
+         |> assign(:move_error, "Entre como Sente ou Gote antes de jogar.")}
+
+      piece == nil ->
+        {:noreply,
+         socket
+         |> assign(:selected, nil)
+         |> assign(:move_error, "Escolha uma peça para mover.")}
+
+      piece.owner != socket.assigns.side ->
+        {:noreply,
+         socket
+         |> assign(:selected, nil)
+         |> assign(:move_error, "Essa peça pertence ao outro jogador.")}
+
+      true ->
+        {:noreply,
+         socket
+         |> assign(:selected, pos)
+         |> assign(:selected_drop, nil)
+         |> assign(:pending_promotion, nil)
+         |> assign(:move_error, nil)}
+    end
+  end
+
+  defp move_piece(socket, from, to) when from == to do
+    socket
+    |> assign(:selected, nil)
+    |> assign(:move_error, nil)
+  end
+
+  defp move_piece(socket, from, to) do
+    board = socket.assigns.game.board
+    side = socket.assigns.side
+    piece = Board.get(board, from)
+
+    cond do
+      not Rules.valid_move?(board, from, to, side) ->
+        execute_move(socket, from, to, false)
+
+      Board.must_promote?(piece, to, side) ->
+        execute_move(socket, from, to, true)
+
+      Board.can_promote?(piece, from, to) ->
+        socket
+        |> assign(:selected, nil)
+        |> assign(:selected_drop, nil)
+        |> assign(:pending_promotion, %{from: from, to: to, piece: piece})
+        |> assign(:move_error, nil)
+
+      true ->
+        execute_move(socket, from, to, false)
+    end
+  end
+
+  defp execute_move(socket, from, to, promote?) do
+    case Server.move(socket.assigns.game_id, socket.assigns.player_id, from, to,
+           promote: promote?
+         ) do
+      {:ok, _game} ->
+        socket
+        |> clear_interaction()
+        |> assign_game(Server.state(socket.assigns.game_id))
+
+      {:error, reason} ->
+        socket
+        |> assign(:selected, nil)
+        |> assign(:pending_promotion, nil)
+        |> assign(:move_error, error_text(reason))
+        |> assign_game(Server.state(socket.assigns.game_id))
+    end
+  end
+
+  defp drop_piece(socket, type, to) do
+    case Server.drop(socket.assigns.game_id, socket.assigns.player_id, type, to) do
+      {:ok, _game} ->
+        socket
+        |> clear_interaction()
+        |> assign_game(Server.state(socket.assigns.game_id))
+
+      {:error, reason} ->
+        socket
+        |> assign(:move_error, error_text(reason))
+        |> assign_game(Server.state(socket.assigns.game_id))
+    end
+  end
+
+  defp ensure_no_pending_promotion(%{assigns: %{pending_promotion: nil}}), do: :ok
+  defp ensure_no_pending_promotion(_socket), do: {:error, :promotion_pending}
+
+  defp same_drop?(%{type: type, owner: side}, type, side), do: true
+  defp same_drop?(_, _, _), do: false
+
+  defp validate_drop_selection(socket, type, side) do
+    cond do
+      finished?(socket.assigns.game) -> {:error, :game_finished}
+      socket.assigns.player_id == nil -> {:error, :not_a_player}
+      side != socket.assigns.side -> {:error, :not_your_piece}
+      side != socket.assigns.game.turn -> {:error, :not_your_turn}
+      type not in socket.assigns.game.board.hands[side] -> {:error, :piece_not_in_hand}
+      true -> :ok
+    end
+  end
+
+  defp clear_interaction(socket) do
+    socket
+    |> assign(:selected, nil)
+    |> assign(:selected_drop, nil)
+    |> assign(:pending_promotion, nil)
+    |> assign(:confirm_resign, false)
+    |> assign(:move_error, nil)
+  end
+
+  defp assign_game(socket, %{phase: :finished} = game) do
+    socket
+    |> clear_interaction()
+    |> assign_game_data(game)
+  end
+
+  defp assign_game(socket, game), do: assign_game_data(socket, game)
+
+  defp assign_game_data(socket, game) do
+    socket
+    |> assign(:game, game)
+    |> assign(:player_display_names, Games.player_display_names(game.game_id, game))
+  end
+
+  defp ensure_game_active(socket) do
+    if finished?(socket.assigns.game), do: {:error, :game_finished}, else: :ok
+  end
+
+  defp finished?(%{phase: :finished}), do: true
+  defp finished?(%{winner: winner}) when winner != nil, do: true
+  defp finished?(_game), do: false
+
+  defp can_resign?(%{phase: :playing}, side) when side in [:sente, :gote], do: true
+  defp can_resign?(_game, _side), do: false
+
+  defp side_for_player(%{players: %{sente: player_id}}, player_id) when is_binary(player_id),
+    do: :sente
+
+  defp side_for_player(%{players: %{gote: player_id}}, player_id) when is_binary(player_id),
+    do: :gote
+
+  defp side_for_player(_game, _player_id), do: nil
+
+  defp session_player_id(%{"player_id" => player_id}), do: player_id
+  defp session_player_id(%{player_id: player_id}), do: player_id
+  defp session_player_id(_session), do: nil
+
+  defp own_piece?(%{owner: owner}, side), do: owner == side
+  defp own_piece?(_, _side), do: false
+
+  defp parse_side("sente"), do: {:ok, :sente}
+  defp parse_side("gote"), do: {:ok, :gote}
+  defp parse_side(_side), do: :error
+
+  defp parse_piece_type("pawn"), do: {:ok, :pawn}
+  defp parse_piece_type("lance"), do: {:ok, :lance}
+  defp parse_piece_type("knight"), do: {:ok, :knight}
+  defp parse_piece_type("silver"), do: {:ok, :silver}
+  defp parse_piece_type("gold"), do: {:ok, :gold}
+  defp parse_piece_type("bishop"), do: {:ok, :bishop}
+  defp parse_piece_type("rook"), do: {:ok, :rook}
+  defp parse_piece_type(_type), do: :error
+
+  defp player_label(game, player_display_names, side) do
+    cond do
+      is_binary(Map.get(player_display_names, side)) ->
+        Map.fetch!(player_display_names, side)
+
+      Map.has_key?(Map.get(game, :bot_sides, %{}), side) ->
+        "Bot Aleatório"
+
+      game.players[side] ->
+        "Convidado"
+
+      true ->
+        "Aguardando"
+    end
+  end
+
+  defp side_label(:sente), do: "Sente"
+  defp side_label(:gote), do: "Gote"
+  defp side_label(nil), do: "Nao entrou"
+  defp side_label(side), do: inspect(side)
+
+  defp phase_label(:waiting), do: "Aguardando jogadores"
+  defp phase_label(:playing), do: "Em jogo"
+  defp phase_label(:finished), do: "Finalizada"
+  defp phase_label(phase), do: inspect(phase)
+
+  defp time_control_label(%{time_control: %{label: label}}), do: label
+  defp time_control_label(_game), do: "10 + 2"
+
+  defp selected_label(nil), do: "Nenhuma"
+  defp selected_label({row, col}), do: "row #{row}, col #{col}"
+
+  defp result_title(game, viewer_side) do
+    cond do
+      game.winner == nil -> "Partida finalizada"
+      viewer_side == nil -> "#{side_label(game.winner)} venceu"
+      game.winner == viewer_side -> "Voce venceu!"
+      true -> "Voce perdeu."
+    end
+  end
+
+  defp result_reason(%{result_reason: :checkmate}, _viewer_side), do: "Vitoria por xeque-mate."
+
+  defp result_reason(%{result_reason: :resignation, resigned_by: resigned_by}, viewer_side) do
+    cond do
+      resigned_by == viewer_side -> "Voce desistiu."
+      viewer_side in [:sente, :gote] -> "O adversario desistiu."
+      true -> "#{side_label(resigned_by)} desistiu."
+    end
+  end
+
+  defp result_reason(
+         %{result_reason: :timeout, timed_out_side: timed_out_side, winner: winner},
+         viewer_side
+       ) do
+    cond do
+      timed_out_side == viewer_side -> "Voce perdeu por tempo."
+      winner == viewer_side -> "Voce venceu por tempo."
+      true -> "#{side_label(timed_out_side)} perdeu por tempo."
+    end
+  end
+
+  defp result_reason(_game, _viewer_side), do: "Partida finalizada."
+
+  defp error_text(:game_not_found), do: "Essa partida expirou."
+  defp error_text(:side_taken), do: "Esse lado ja esta ocupado."
+  defp error_text(:already_joined), do: "Voce ja entrou nesta partida."
+  defp error_text(:game_not_waiting), do: "A partida ja comecou."
+  defp error_text(:game_not_started), do: "A partida ainda nao comecou."
+  defp error_text(:game_finished), do: "A partida ja terminou."
+  defp error_text(:game_already_finished), do: "A partida ja terminou."
+  defp error_text(:cannot_resign), do: "Nao e possivel desistir agora."
+  defp error_text(:not_your_turn), do: "Nao e o seu turno."
+  defp error_text(:not_your_piece), do: "Essa peca nao e sua."
+  defp error_text(:not_a_player), do: "Entre como Sente ou Gote antes de jogar."
+  defp error_text(:invalid_move), do: "Movimento invalido."
+  defp error_text(:illegal_move), do: "Movimento invalido."
+  defp error_text(:no_piece), do: "Nao existe peca na origem."
+  defp error_text(:invalid_position), do: "Casa fora do tabuleiro."
+  defp error_text(:own_piece_on_destination), do: "O destino tem uma peca sua."
+  defp error_text(:blocked_by_own_piece), do: "O destino tem uma peca sua."
+  defp error_text(:square_occupied), do: "Essa casa esta ocupada."
+  defp error_text(:occupied), do: "Essa casa esta ocupada."
+  defp error_text(:path_blocked), do: "Ha uma peca bloqueando o caminho."
+  defp error_text(:invalid_drop), do: "Voce nao pode colocar essa peca ai."
+  defp error_text(:piece_not_in_hand), do: "Essa peca nao esta na sua mao."
+  defp error_text(:nifu), do: "Voce ja tem um peao nao promovido nessa coluna."
+  defp error_text(:stuck_piece), do: "Essa peca nao teria movimentos nessa casa."
+  defp error_text(:must_promote), do: "Essa peca precisa promover."
+  defp error_text(:invalid_promotion), do: "Essa peca nao pode promover nessa jogada."
+  defp error_text(:promotion_pending), do: "Escolha se deseja promover antes de continuar."
+  defp error_text(reason), do: "Jogada invalida: #{inspect(reason)}"
+end

@@ -1,0 +1,248 @@
+{
+  "squares": [
+    {
+      "row": 0,
+      "col": 0,
+      "type": "lance",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 1,
+      "type": "knight",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 2,
+      "type": "silver",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 3,
+      "type": "gold",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 4,
+      "type": "king",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 5,
+      "type": "gold",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 6,
+      "type": "silver",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 7,
+      "type": "knight",
+      "owner": "gote"
+    },
+    {
+      "row": 0,
+      "col": 8,
+      "type": "lance",
+      "owner": "gote"
+    },
+    {
+      "row": 1,
+      "col": 1,
+      "type": "rook",
+      "owner": "gote"
+    },
+    {
+      "row": 1,
+      "col": 7,
+      "type": "bishop",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 0,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 1,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 2,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 3,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 4,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 5,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 6,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 7,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 2,
+      "col": 8,
+      "type": "pawn",
+      "owner": "gote"
+    },
+    {
+      "row": 6,
+      "col": 0,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 1,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 2,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 3,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 4,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 5,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 6,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 7,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 6,
+      "col": 8,
+      "type": "pawn",
+      "owner": "sente"
+    },
+    {
+      "row": 7,
+      "col": 1,
+      "type": "bishop",
+      "owner": "sente"
+    },
+    {
+      "row": 7,
+      "col": 7,
+      "type": "rook",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 0,
+      "type": "lance",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 1,
+      "type": "knight",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 2,
+      "type": "silver",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 3,
+      "type": "gold",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 4,
+      "type": "king",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 5,
+      "type": "gold",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 6,
+      "type": "silver",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 7,
+      "type": "knight",
+      "owner": "sente"
+    },
+    {
+      "row": 8,
+      "col": 8,
+      "type": "lance",
+      "owner": "sente"
+    }
+  ],
+  "hands": {
+    "sente": [],
+    "gote": []
+  }
+}

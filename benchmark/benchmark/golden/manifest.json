@@ -1,0 +1,72 @@
+{
+  "contract_version": "1.0.0-draft",
+  "source_project": "shogi_website.zip",
+  "source_modules": [
+    "lib/shogi/game/server.ex",
+    "lib/shogi/game/board.ex",
+    "lib/shogi/game/rules.ex",
+    "lib/shogi/game/time_control.ex",
+    "lib/shogi/games.ex"
+  ],
+  "golden_scenarios": [
+    "G01_initial_board",
+    "G02_join_players",
+    "G03_valid_pawn_move",
+    "G04_illegal_move",
+    "G05_wrong_turn",
+    "G06_capture",
+    "G07_piece_drop",
+    "G08_optional_promotion",
+    "G09_mandatory_promotion",
+    "G10_resignation",
+    "G11_checkmate",
+    "G12_move_after_finish",
+    "G13_version_conflict",
+    "G14_duplicate_request"
+  ],
+  "board_size": 9,
+  "coordinates": {
+    "origin": "top-left",
+    "row_range": [
+      0,
+      8
+    ],
+    "col_range": [
+      0,
+      8
+    ]
+  },
+  "canonicalization": {
+    "squares_order": "ascending row then ascending col",
+    "hands_order": "ascending piece enum/name for serialization only; multiplicity preserved",
+    "nullable_fields": "explicit null in JSON snapshots",
+    "exclude_from_golden": [
+      "server_time_ms",
+      "time_left_seconds",
+      "process_id",
+      "actor_ref",
+      "grain_id",
+      "node_id",
+      "runtime_metrics"
+    ]
+  },
+  "versioning": {
+    "initial_version": 0,
+    "increments_on": "each successfully committed state transition including each player join, move, drop, resignation, and timeout",
+    "rejected_command": "does not increment version"
+  },
+  "idempotency": {
+    "key": "request_id scoped by game_id",
+    "duplicate": "return original committed result; do not execute again",
+    "durability": "deduplication record and state transition must commit atomically"
+  },
+  "clock_policy": {
+    "golden": "time disabled/frozen; compare configured values, not wall-clock drift",
+    "load_test": "real monotonic clock; report clock values separately"
+  },
+  "notes": [
+    "This is a draft contract for review, not yet an executable cross-runtime conformance runner.",
+    "Current source has no state version or request idempotency; these are deliberate additions for concurrency and retry testing.",
+    "The existing Rules module has a TODO for uchifuzume (pawn-drop mate); do not silently fix it in one runtime only."
+  ]
+}
