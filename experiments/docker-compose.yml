@@ -18,7 +18,10 @@ x-elixir-node: &elixir-node
   environment: &elixir-environment
     DATABASE_URL: ecto://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-elixir:5432/shogi_elixir
     GRPC_PORT: "50051"
-    ERL_FLAGS: ${ELIXIR_ERL_FLAGS:-+S 2:2}
+    NODE_HOST: elixir-node-1.shogi.internal
+    CLUSTER_HOSTS: ${CLUSTER_HOSTS:-shogi@elixir-node-1.shogi.internal,shogi@elixir-node-2.shogi.internal,shogi@elixir-node-3.shogi.internal}
+    ERLANG_COOKIE: ${ERLANG_COOKIE:-shogi_benchmark_cookie}
+    ERL_FLAGS: "${ELIXIR_ERL_FLAGS:-+S 2:2} -kernel inet_dist_listen_min 9100 inet_dist_listen_max 9100"
   depends_on:
     postgres-elixir:
       condition: service_healthy
@@ -54,8 +57,9 @@ x-orleans-node: &orleans-node
     GRPC_PORT: "50052"
     ORLEANS_SILO_PORT: "11111"
     ORLEANS_GATEWAY_PORT: "30000"
-    ORLEANS_CLUSTER_ID: shogi-orleans-experiments
-    ORLEANS_SERVICE_ID: shogi-orleans-experiments
+    SILO_HOST: orleans-node-1
+    ORLEANS_CLUSTER_ID: ${ORLEANS_CLUSTER_ID:-shogi-orleans-experiments}
+    ORLEANS_SERVICE_ID: ${ORLEANS_SERVICE_ID:-shogi-orleans-experiments}
     DOTNET_gcServer: "1"
   depends_on:
     postgres-orleans:
@@ -88,16 +92,31 @@ services:
     build:
       context: ../elixir_headless
       dockerfile: Dockerfile
+    networks:
+      experiment:
+        aliases: [elixir-node-1.shogi.internal]
     ports:
       - "127.0.0.1:${ELIXIR_NODE_1_PORT:-50051}:50051"
 
   elixir-node-2:
     <<: *elixir-node
+    environment:
+      <<: *elixir-environment
+      NODE_HOST: elixir-node-2.shogi.internal
+    networks:
+      experiment:
+        aliases: [elixir-node-2.shogi.internal]
     ports:
       - "127.0.0.1:${ELIXIR_NODE_2_PORT:-50061}:50051"
 
   elixir-node-3:
     <<: *elixir-node
+    environment:
+      <<: *elixir-environment
+      NODE_HOST: elixir-node-3.shogi.internal
+    networks:
+      experiment:
+        aliases: [elixir-node-3.shogi.internal]
     ports:
       - "127.0.0.1:${ELIXIR_NODE_3_PORT:-50062}:50051"
 
@@ -135,11 +154,17 @@ services:
 
   orleans-node-2:
     <<: *orleans-node
+    environment:
+      <<: *orleans-environment
+      SILO_HOST: orleans-node-2
     ports:
       - "127.0.0.1:${ORLEANS_NODE_2_PORT:-50065}:50052"
 
   orleans-node-3:
     <<: *orleans-node
+    environment:
+      <<: *orleans-environment
+      SILO_HOST: orleans-node-3
     ports:
       - "127.0.0.1:${ORLEANS_NODE_3_PORT:-50066}:50052"
 

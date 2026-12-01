@@ -65,7 +65,7 @@ public sealed class GameRepository
         await command.ExecuteNonQueryAsync();
     }
 
-    private static string ParseConnectionString(string value)
+    public static string ParseConnectionString(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
             (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))

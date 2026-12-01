@@ -13,14 +13,14 @@ other Compose projects.
 The runner records the host/kernel, image and runtime versions, startup/readiness
 times, GC settings, cluster configuration, and resource samples in each
 `environment.json` and `resources.csv`. Its initial warmup is a separate
-thundering-herd harness invocation whose output is discarded. Runtime run order
+single-game smoke invocation whose output is discarded. Runtime run order
 rotates on each repetition.
 
 Each cluster's first node starts alone to initialize its database schema before
-the other nodes start. The runner waits for all endpoint Pings, then waits for
-Pekko's three members to report `Up` before sending workloads. Elixir and
-Orleans expose no equivalent cluster-membership readiness signal, so their
-manifest reports endpoint-Ping convergence instead.
+the other nodes start. The runner waits for all endpoint Pings and for each
+runtime's actual membership convergence before sending workloads: Pekko member
+logs, both Horde registry and dynamic-supervisor membership for Elixir, and
+three active ADO.NET membership rows for Orleans.
 
 Usage:
 
@@ -35,13 +35,14 @@ dropped and recreated before each run. The Elixir migration is applied from the
 backend's checked-in Ecto migrations; Pekko and Orleans create their tables
 when their applications start.
 
-The infrastructure does not claim that every existing backend implements
-three-node membership. Pekko has configured seed nodes and cluster sharding.
-The current Elixir application uses a process-local Registry, and Orleans
-currently calls `UseLocalhostClustering`; these implementations do not provide
-cross-container game-state membership as currently written. The runner still
-checks gRPC `Ping` on each endpoint and runs the requested scenarios, but
-cross-node state and convergence measurements for those backends must be
-interpreted in light of this limitation. `resources.csv` samples container
-RSS and CPU once per second; these are Docker-reported measurements, not
-in-process GC counters.
+Elixir nodes use long Erlang names, a shared configurable cookie, EPMD and a
+fixed distribution port range; `CLUSTER_HOSTS` configures `libcluster`, while
+Horde provides distributed game registration and supervision. Orleans silos
+use ADO.NET PostgreSQL membership, shared cluster/service IDs, and advertise
+their Docker IPv4 addresses while listening on all interfaces. Its official
+PostgreSQL schema scripts are embedded and applied once under a PostgreSQL
+advisory lock before each silo starts. The split-brain hook disconnects a node
+from the whole private Compose network, isolating its gRPC, EPMD/distribution,
+or silo traffic together; healing reattaches it with its service alias.
+`resources.csv` samples container RSS and CPU once per second; these are
+Docker-reported measurements, not in-process GC counters.

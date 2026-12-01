@@ -116,16 +116,23 @@ func SmokeGame(ctx context.Context, c *client.Pool, r *metrics.Recorder, g *work
 func Herd(ctx context.Context, c *client.Pool, r *metrics.Recorder, cfg Config) error {
 	var wg sync.WaitGroup
 	start := make(chan struct{})
+	errs := make(chan error, cfg.Games)
 	for i := 0; i < cfg.Games; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_ = SmokeGame(ctx, c, r, workload.NewGame(cfg.Seed+int64(i), fmt.Sprintf("herd-%04d", i)), "measure")
+			if err := SmokeGame(ctx, c, r, workload.NewGame(cfg.Seed+int64(i), fmt.Sprintf("herd-%04d", i)), "measure"); err != nil {
+				errs <- fmt.Errorf("thundering-herd game %d: %w", i, err)
+			}
 		}(i)
 	}
 	close(start)
 	wg.Wait()
+	close(errs)
+	for err := range errs {
+		return err
+	}
 	return nil
 }
 func FaultScenario(ctx context.Context, c *client.Pool, r *metrics.Recorder, cfg Config) error {
@@ -211,7 +218,18 @@ func FaultScenario(ctx context.Context, c *client.Pool, r *metrics.Recorder, cfg
 		if !ok {
 			return fmt.Errorf("%s did not recover", g.ID)
 		}
-		if report, e := verifier.Audit(ctx, c, g.ID); e != nil {
+		auditDeadline := time.Now().Add(15 * time.Second)
+		report, e := verifier.Audit(ctx, c, g.ID)
+		for e != nil && (client.Code(e) == codes.Unavailable || client.Code(e) == codes.DeadlineExceeded) &&
+			time.Now().Before(auditDeadline) {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+			report, e = verifier.Audit(ctx, c, g.ID)
+		}
+		if e != nil {
 			conflicts++
 			r.Event("integrity_error", map[string]interface{}{"game_id": g.ID, "error": e.Error()})
 			_ = report

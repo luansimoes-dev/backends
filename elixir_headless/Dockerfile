@@ -9,5 +9,5 @@ COPY lib ./lib
 COPY priv ./priv
 RUN mix compile
 
-EXPOSE 50051
-CMD ["mix", "run", "--no-halt"]
+EXPOSE 50051 4369 9100
+CMD ["sh", "-c", "exec elixir --name \"shogi@${NODE_HOST}\" --cookie \"${ERLANG_COOKIE}\" -S mix run --no-halt"]

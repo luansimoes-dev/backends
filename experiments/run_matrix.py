@@ -169,7 +169,8 @@ def reset_database(runtime: str, project: str, env: dict[str, str]) -> None:
                        f'CREATE DATABASE "{database}" OWNER "{user}"'],
             env=env)
     if runtime == "elixir":
-        command(compose + ["run", "--rm", "--build", "--no-deps", "elixir-node-1", "mix", "ecto.migrate"],
+        command(compose + ["run", "--rm", "--build", "--no-deps", "-e", "CLUSTER_HOSTS=",
+                           "elixir-node-1", "mix", "ecto.migrate"],
                 env=env)
 
 
@@ -213,6 +214,69 @@ def wait_pekko_membership(project: str, env: dict[str, str], started: float,
             return (time.monotonic() - started) * 1000
         time.sleep(1)
     raise TimeoutError(f"Pekko cluster membership did not converge: {last_output[-2000:]}")
+
+
+def wait_elixir_membership(project: str, env: dict[str, str], started: float,
+                           timeout: float = 180) -> float:
+    compose = compose_args("elixir", project)
+    nodes = [f'shogi@elixir-node-{index}.shogi.internal' for index in range(1, 4)]
+    node_list = "[" + ", ".join(f':"{node}"' for node in nodes) + "]"
+    probe = (
+        f"nodes = {node_list}; Enum.each(nodes, &Node.connect/1); "
+        "registry_members = :rpc.call(hd(nodes), Horde.Cluster, :members, [Shogi.GameRegistry], 5000); "
+        "supervisor_members = :rpc.call(hd(nodes), Horde.Cluster, :members, [Shogi.GameSupervisor], 5000); "
+        "member_nodes = fn members -> case members do "
+        "items when is_list(items) -> Enum.map(items, fn {_name, node} -> node end); "
+        "_ -> [] end end; "
+        "registry_nodes = member_nodes.(registry_members); "
+        "supervisor_nodes = member_nodes.(supervisor_members); "
+        "if Enum.all?(nodes, &(&1 in registry_nodes)) and Enum.all?(nodes, &(&1 in supervisor_nodes)), "
+        "do: IO.puts(\"cluster-converged\"), "
+        "else: (IO.inspect(%{registry: registry_members, supervisor: supervisor_members}); System.halt(1))"
+    )
+    deadline = time.monotonic() + timeout
+    last_output = ""
+    while time.monotonic() < deadline:
+        result = command(
+            compose + [
+                "exec", "-T", "-e",
+                "ERL_FLAGS=+S 1:1 -kernel inet_dist_listen_min 9101 inet_dist_listen_max 9101",
+                "elixir-node-1", "elixir", "--name", "shogi_probe@elixir-node-1.shogi.internal",
+                "--hidden", "--cookie", env["ERLANG_COOKIE"], "-e", probe,
+            ],
+            env=env, check=False, capture=True,
+        )
+        last_output = result.stdout.strip()
+        if result.returncode == 0 and "cluster-converged" in last_output:
+            return (time.monotonic() - started) * 1000
+        time.sleep(2)
+    raise TimeoutError(f"Elixir Horde membership did not converge: {last_output[-2000:]}")
+
+
+def wait_orleans_membership(project: str, env: dict[str, str], started: float,
+                            timeout: float = 180) -> float:
+    compose = compose_args("orleans", project)
+    cluster_id = env["ORLEANS_CLUSTER_ID"].replace("'", "''")
+    query = (
+        "SELECT COUNT(DISTINCT address || ':' || port) "
+        "FROM orleansmembershiptable "
+        f"WHERE deploymentid = '{cluster_id}' AND status = 3"
+    )
+    deadline = time.monotonic() + timeout
+    last_output = ""
+    while time.monotonic() < deadline:
+        result = command(
+            compose + [
+                "exec", "-T", "postgres-orleans", "psql", "-U", env["POSTGRES_USER"],
+                "-d", DB_NAMES["orleans"], "-Atqc", query,
+            ],
+            env=env, check=False, capture=True,
+        )
+        last_output = result.stdout.strip()
+        if result.returncode == 0 and last_output.isdigit() and int(last_output) >= 3:
+            return (time.monotonic() - started) * 1000
+        time.sleep(2)
+    raise TimeoutError(f"Orleans ADO.NET membership did not reach 3 active silos: {last_output}")
 
 
 def runtime_version(runtime: str, service: str, project: str,
@@ -289,9 +353,16 @@ def run_one(runtime: str, scenario: str, repetition: int, args: argparse.Namespa
     if runtime == "pekko":
         convergence_ms = wait_pekko_membership(project, env, boot_started)
         convergence_measurement = "elapsed from first node start until all Pekko members report Up"
+    elif runtime == "elixir":
+        convergence_ms = wait_elixir_membership(project, env, boot_started)
+        convergence_measurement = (
+            "elapsed until Horde.Registry and Horde.DynamicSupervisor report all three BEAM nodes"
+        )
+    elif runtime == "orleans":
+        convergence_ms = wait_orleans_membership(project, env, boot_started)
+        convergence_measurement = "elapsed until PostgreSQL membership reports three active silos"
     else:
-        convergence_ms = ping_convergence_ms
-        convergence_measurement = "time to successful Ping from each endpoint; membership is not exposed"
+        raise ValueError(f"Unsupported runtime: {runtime}")
     runtime_boot_ms = (time.monotonic() - boot_started) * 1000
 
     node_version = runtime_version(runtime, services[0], project, env)
@@ -311,7 +382,7 @@ def run_one(runtime: str, scenario: str, repetition: int, args: argparse.Namespa
     with tempfile.TemporaryDirectory(prefix="shogi-warmup-") as tmp:
         warmup = command(
             [str(harness), "--backend", runtime, "--targets", targets,
-             "--scenario", "thundering_herd", "--games", str(min(args.games, 20)),
+             "--scenario", "smoke", "--games", "1",
              "--concurrency", str(args.concurrency), "--out", str(Path(tmp) / "discarded")],
             env=env, check=False, capture=True,
         )
@@ -434,8 +505,8 @@ def run_one(runtime: str, scenario: str, repetition: int, args: argparse.Namespa
             },
             "cluster": {
                 "pekko_split_brain_stable_after": "5 s",
-                "elixir_membership": "not implemented by current process-local Registry",
-                "orleans_membership": "UseLocalhostClustering in current backend",
+                "elixir_membership": "libcluster Epmd with Horde Registry and DynamicSupervisor",
+                "orleans_membership": "ADO.NET PostgreSQL clustering",
             },
             "fault_hold_seconds": args.fault_hold_seconds,
         },
@@ -509,11 +580,14 @@ def main() -> int:
     env["NODE_CPUS"] = env.get("NODE_CPUS", "1.5")
     env["NODE_MEM"] = env.get("NODE_MEM", "1536m")
     env["ELIXIR_ERL_FLAGS"] = env.get("ELIXIR_ERL_FLAGS", "+S 2:2")
+    env["ERLANG_COOKIE"] = env.get("ERLANG_COOKIE", "shogi_benchmark_cookie")
     java_tool_options = env.get("JAVA_TOOL_OPTIONS", "-XX:+UseG1GC")
     if "-Dconfig.resource=" not in java_tool_options:
         java_tool_options = f"{java_tool_options} -Dconfig.resource=application-docker.conf"
     env["JAVA_TOOL_OPTIONS"] = java_tool_options
     env["DOTNET_gcServer"] = env.get("DOTNET_gcServer", "1")
+    env["ORLEANS_CLUSTER_ID"] = env.get("ORLEANS_CLUSTER_ID", "shogi-orleans-experiments")
+    env["ORLEANS_SERVICE_ID"] = env.get("ORLEANS_SERVICE_ID", "shogi-orleans-experiments")
     env["COMPOSE_PROJECT_NAME"] = args.project_name
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", env["POSTGRES_USER"]):
         raise SystemExit("POSTGRES_USER must be a PostgreSQL identifier without quotes or punctuation")
